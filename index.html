@@ -1,0 +1,910 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>מערכת ניתוח אי-התאמות | AS9100 Rev D</title>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box}
+    :root{
+      --bg:#0d1117;--surface:#161b22;--surface2:#21262d;
+      --border:#30363d;--text:#e6edf3;--muted:#8b949e;
+      --blue:#58a6ff;--green:#3fb950;--yellow:#d29922;
+      --red:#f85149;--purple:#bc8cff;--orange:#e3b341;--r:8px
+    }
+    body{font-family:'Segoe UI','Arial Hebrew',Arial,sans-serif;background:var(--bg);color:var(--text);direction:rtl;min-height:100vh}
+    a{color:var(--blue)}
+
+    /* ── Header ── */
+    .hdr{background:linear-gradient(135deg,#1a2035,#1e1b4b);border-bottom:1px solid var(--border);padding:1rem 1.5rem;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:100;gap:1rem;flex-wrap:wrap}
+    .hdr-title{font-size:1.25rem;font-weight:700}
+    .hdr-title span{color:var(--blue)}
+    .as9100{background:#1e3a5f;border:1px solid var(--blue);color:var(--blue);padding:.2rem .7rem;border-radius:20px;font-size:.78rem;font-weight:600;white-space:nowrap}
+
+    /* ── Upload ── */
+    .up-wrap{max-width:680px;margin:2.5rem auto;padding:0 1rem}
+    .up-zone{border:2px dashed var(--border);border-radius:12px;padding:2.5rem 1.5rem;text-align:center;cursor:pointer;transition:border-color .2s,background .2s;background:var(--surface)}
+    .up-zone:hover,.up-zone.over{border-color:var(--blue);background:#161b22cc}
+    .up-icon{font-size:2.5rem;margin-bottom:.75rem}
+    .up-title{font-size:1.1rem;font-weight:600;margin-bottom:.35rem}
+    .up-sub{color:var(--muted);font-size:.88rem}
+    .up-btn{margin-top:1.25rem;background:var(--blue);color:#0d1117;border:none;padding:.55rem 1.4rem;border-radius:6px;font-weight:700;cursor:pointer;font-size:.9rem;font-family:inherit}
+    .up-btn:hover{opacity:.88}
+    #fileInput{display:none}
+    .file-ok{display:none;align-items:center;gap:.75rem;background:var(--surface2);border:1px solid var(--green);border-radius:8px;padding:.65rem 1rem;margin-top:.9rem}
+    .file-ok .fn{font-weight:700;color:var(--green)}
+    .file-ok .fc{color:var(--muted);font-size:.85rem}
+    .re-btn{margin-right:auto;background:none;border:1px solid var(--border);color:var(--muted);padding:.25rem .7rem;border-radius:5px;font-size:.8rem;cursor:pointer;font-family:inherit}
+    .re-btn:hover{color:var(--text);border-color:var(--text)}
+
+    /* ── Main App ── */
+    #app{display:none;padding:0 1rem 3rem}
+
+    /* ── Tabs ── */
+    .tabs{display:flex;gap:.15rem;border-bottom:1px solid var(--border);margin-bottom:1.5rem;overflow-x:auto;padding-top:.25rem}
+    .tab-btn{background:none;border:none;color:var(--muted);padding:.65rem 1.1rem;cursor:pointer;font-size:.88rem;border-bottom:2px solid transparent;transition:all .15s;white-space:nowrap;font-family:inherit}
+    .tab-btn:hover{color:var(--text)}
+    .tab-btn.active{color:var(--blue);border-bottom-color:var(--blue)}
+    .ctag{font-size:.68rem;background:#1e3a5f22;border:1px solid #1e3a5f;color:var(--blue);border-radius:4px;padding:1px 4px;vertical-align:middle}
+    .tab-pane{display:none}
+    .tab-pane.active{display:block}
+
+    /* ── Section heading ── */
+    .sec-title{font-size:1.05rem;font-weight:700;margin-bottom:1rem;display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+    .sec-cl{font-size:.72rem;background:#1e3a5f22;border:1px solid #1e3a5f;color:var(--blue);border-radius:4px;padding:2px 6px;font-weight:500}
+    .sec-desc{color:var(--muted);font-size:.87rem;margin-bottom:1.25rem;line-height:1.6}
+
+    /* ── KPI Cards ── */
+    .kpi-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:.9rem;margin-bottom:2rem}
+    .kpi-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:1.1rem .9rem;text-align:center;position:relative;overflow:hidden}
+    .kpi-card::before{content:'';position:absolute;top:0;right:0;left:0;height:3px}
+    .kc-blue::before{background:var(--blue)}.kc-green::before{background:var(--green)}
+    .kc-red::before{background:var(--red)}.kc-yellow::before{background:var(--yellow)}
+    .kc-purple::before{background:var(--purple)}.kc-orange::before{background:var(--orange)}
+    .kpi-v{font-size:1.85rem;font-weight:700;line-height:1.1}
+    .kpi-l{color:var(--muted);font-size:.77rem;margin-top:.2rem}
+    .kpi-s{font-size:.72rem;margin-top:.2rem}
+
+    /* ── Charts ── */
+    .charts-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:1.1rem;margin-bottom:2rem}
+    @media(max-width:860px){.charts-grid{grid-template-columns:1fr}}
+    .ch-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:1.1rem}
+    .ch-title{font-size:.87rem;font-weight:600;margin-bottom:.85rem;display:flex;justify-content:space-between;align-items:center}
+    .ch-cl{font-size:.68rem;color:var(--blue);background:#1e3a5f22;border:1px solid #1e3a5f;border-radius:4px;padding:1px 5px}
+    .ch-box{position:relative;height:210px}
+    .ch-box.tall{height:290px}
+
+    /* ── 5 Whys ── */
+    .whys-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:1.1rem}
+    @media(max-width:600px){.whys-grid{grid-template-columns:1fr}}
+    .wy-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);overflow:hidden}
+    .wy-hdr{padding:.9rem 1rem;display:flex;justify-content:space-between;align-items:flex-start;cursor:pointer;background:var(--surface2);user-select:none;gap:.75rem}
+    .wy-hdr:hover{background:#2d333b}
+    .wy-name{font-weight:700;font-size:.93rem}
+    .wy-sub{font-size:.78rem;color:var(--muted);margin-top:2px}
+    .wy-meta{display:flex;gap:.4rem;align-items:center;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end}
+    .badge{padding:2px 8px;border-radius:10px;font-size:.72rem;font-weight:700}
+    .b-critical{background:#3d1a1a;color:var(--red);border:1px solid var(--red)}
+    .b-major{background:#3d2d0a;color:var(--yellow);border:1px solid var(--yellow)}
+    .b-minor{background:#1a2d3d;color:var(--blue);border:1px solid var(--blue)}
+    .b-count{background:var(--surface);color:var(--muted);border:1px solid var(--border)}
+    .wy-body{padding:1rem;display:none}
+    .wy-body.open{display:block}
+    .why-row{display:flex;gap:.65rem;margin-bottom:.65rem;align-items:flex-start}
+    .why-n{width:24px;height:24px;border-radius:50%;background:#1e3a5f;color:var(--blue);font-size:.72rem;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:2px}
+    .why-q{font-size:.77rem;color:var(--muted)}
+    .why-a{font-size:.88rem;color:var(--text);margin-top:1px}
+    .why-conn{width:2px;height:10px;background:var(--border);margin-right:11px;margin-bottom:-4px}
+    .wy-footer{margin-top:.75rem;padding-top:.75rem;border-top:1px solid var(--border);font-size:.77rem;color:var(--muted);line-height:1.6}
+    .arrow-icon{color:var(--muted);font-size:.85rem;flex-shrink:0;margin-top:4px;transition:transform .2s}
+
+    /* ── Preventive Cards ── */
+    .prev-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:.9rem}
+    @media(max-width:600px){.prev-grid{grid-template-columns:1fr}}
+    .prev-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:1.1rem;border-right:4px solid}
+    .pr-imm{border-right-color:var(--red)}.pr-short{border-right-color:var(--yellow)}.pr-long{border-right-color:var(--green)}
+    .prev-top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:.65rem;gap:.5rem;flex-wrap:wrap}
+    .prev-act{font-weight:700;font-size:.93rem;margin-bottom:.3rem}
+    .prev-cause{font-size:.83rem;color:var(--muted)}
+    .prev-cause span{color:var(--text)}
+    .tags{display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.65rem}
+    .tag{font-size:.73rem;padding:2px 7px;border-radius:4px;background:var(--surface2);color:var(--muted);border:1px solid var(--border)}
+    .tag-blue{color:var(--blue);background:#1e3a5f22;border-color:#1e3a5f}
+    .pri-imm{background:#3d1a1a;color:var(--red);border:1px solid var(--red)}
+    .pri-short{background:#3d2d0a;color:var(--yellow);border:1px solid var(--yellow)}
+    .pri-long{background:#1a3d1a;color:var(--green);border:1px solid var(--green)}
+
+    /* ── NCR Table ── */
+    .tbl-ctrl{display:flex;gap:.6rem;flex-wrap:wrap;margin-bottom:.9rem;align-items:center}
+    .srch{flex:1;min-width:180px;background:var(--surface);border:1px solid var(--border);color:var(--text);padding:.45rem .7rem;border-radius:6px;font-size:.88rem;font-family:inherit}
+    .srch:focus{outline:none;border-color:var(--blue)}
+    .fsel{background:var(--surface);border:1px solid var(--border);color:var(--text);padding:.45rem .65rem;border-radius:6px;font-size:.82rem;font-family:inherit;cursor:pointer}
+    .fsel:focus{outline:none;border-color:var(--blue)}
+    .tbl-wrap{overflow-x:auto}
+    table{width:100%;border-collapse:collapse;font-size:.83rem}
+    thead th{background:var(--surface2);padding:.65rem .7rem;text-align:right;border-bottom:1px solid var(--border);color:var(--muted);font-weight:600;white-space:nowrap;cursor:pointer;user-select:none}
+    thead th:hover{color:var(--text)}
+    tbody tr{border-bottom:1px solid var(--border);transition:background .1s}
+    tbody tr:hover{background:var(--surface2)}
+    tbody td{padding:.55rem .7rem;vertical-align:middle}
+    .s-open{background:#3d1a1a;color:var(--red);border-radius:4px;padding:1px 6px;font-size:.72rem;white-space:nowrap}
+    .s-closed{background:#1a3d1a;color:var(--green);border-radius:4px;padding:1px 6px;font-size:.72rem;white-space:nowrap}
+    .t-zp{background:#1e3a5f;color:var(--blue);border-radius:4px;padding:1px 6px;font-size:.72rem}
+    .t-zm{background:#3d1a3d;color:var(--purple);border-radius:4px;padding:1px 6px;font-size:.72rem}
+    .t-zv{background:#3d2d0a;color:var(--yellow);border-radius:4px;padding:1px 6px;font-size:.72rem}
+    .no-data{text-align:center;color:var(--muted);padding:2rem}
+    .tbl-foot{color:var(--muted);font-size:.78rem;margin-top:.5rem}
+    .esc-flag{color:var(--yellow)}
+
+    /* ── Executive Summary ── */
+    .exec-wrap{max-width:920px}
+    .exec-hdr{background:linear-gradient(135deg,#1a2035,#1e1b4b);border:1px solid var(--border);border-radius:var(--r);padding:1.25rem 1.5rem;margin-bottom:1.25rem;display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap}
+    .exec-hdr h2{font-size:1.3rem;margin-bottom:.2rem}
+    .exec-hdr .sub{color:var(--muted);font-size:.86rem;margin-top:.2rem}
+    .exec-right{display:flex;flex-direction:column;align-items:flex-start;gap:.5rem;flex-shrink:0}
+    .risk-pill{display:inline-flex;align-items:center;gap:.4rem;padding:.45rem .9rem;border-radius:8px;font-weight:700;font-size:1rem}
+    .rg{background:#1a3d1a;color:var(--green);border:1px solid var(--green)}
+    .ry{background:#3d2d0a;color:var(--yellow);border:1px solid var(--yellow)}
+    .rr{background:#3d1a1a;color:var(--red);border:1px solid var(--red)}
+    .exec-grid{display:grid;grid-template-columns:1fr 1fr;gap:1.1rem;margin-bottom:1.25rem}
+    @media(max-width:680px){.exec-grid{grid-template-columns:1fr}}
+    .exec-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:1.15rem}
+    .exec-card h3{font-size:.83rem;color:var(--muted);margin-bottom:.9rem;font-weight:600;letter-spacing:.3px;display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
+    .kpi-row{display:flex;justify-content:space-around;gap:.5rem}
+    .kpi-mini{text-align:center;flex:1}
+    .kpi-mini .v{font-size:1.6rem;font-weight:700}
+    .kpi-mini .l{font-size:.72rem;color:var(--muted);margin-top:2px}
+    .fi{display:flex;justify-content:space-between;align-items:center;padding:.45rem 0;border-bottom:1px solid var(--border)}
+    .fi:last-child{border-bottom:none}
+    .fi-lbl{font-size:.87rem}
+    .fi-val{font-weight:700;color:var(--blue);font-size:.87rem;text-align:left}
+    .fi-cnt{font-size:.75rem;color:var(--muted);text-align:left}
+    .rec{display:flex;gap:.65rem;padding:.5rem 0;border-bottom:1px solid var(--border);align-items:flex-start}
+    .rec:last-child{border-bottom:none}
+    .rec-n{width:22px;height:22px;border-radius:50%;background:var(--blue);color:#0d1117;font-size:.72rem;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:2px}
+    .rec-txt{font-size:.88rem}
+    .rec-cl{font-size:.73rem;color:var(--blue)}
+    .warn-box{background:#3d1a1a;border:1px solid var(--red);border-radius:8px;padding:.9rem 1rem;margin-bottom:1.25rem}
+    .warn-box strong{color:var(--red)}
+    .span2{grid-column:span 2}
+    @media(max-width:680px){.span2{grid-column:span 1}}
+    .print-btn{background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:.45rem .9rem;border-radius:6px;cursor:pointer;font-family:inherit;font-size:.85rem;display:flex;align-items:center;gap:.4rem}
+    .print-btn:hover{border-color:var(--blue);color:var(--blue)}
+
+    /* ── Print ── */
+    @media print{
+      .hdr,.up-wrap,.tabs,.tab-pane:not(#pExec),#pExec .print-btn{display:none!important}
+      #pExec{display:block!important}
+      #app{display:block!important;padding:0}
+      body,html{background:#fff;color:#000;font-size:12pt}
+      .exec-hdr{background:#f5f5f5!important;border-color:#ccc!important;print-color-adjust:exact}
+      .exec-card{border-color:#ccc!important;background:#fff!important}
+      .rg{background:#d4edda!important;color:#155724!important;border-color:#c3e6cb!important;print-color-adjust:exact}
+      .ry{background:#fff3cd!important;color:#856404!important;border-color:#ffc107!important;print-color-adjust:exact}
+      .rr{background:#f8d7da!important;color:#721c24!important;border-color:#f5c6cb!important;print-color-adjust:exact}
+      .warn-box{background:#f8d7da!important;border-color:#f5c6cb!important;print-color-adjust:exact}
+      .exec-wrap{max-width:100%}
+    }
+  </style>
+</head>
+<body>
+
+<!-- ═══════════════════ HEADER ═══════════════════ -->
+<header class="hdr">
+  <div class="hdr-title">מערכת ניתוח <span>אי-התאמות</span></div>
+  <span class="as9100">AS9100 Rev D</span>
+</header>
+
+<!-- ═══════════════════ UPLOAD ═══════════════════ -->
+<div class="up-wrap">
+  <div class="up-zone" id="upZone">
+    <div class="up-icon">📂</div>
+    <div class="up-title">גרור קובץ Excel לכאן</div>
+    <div class="up-sub">תומך ב-.xlsx · .xls · .csv — קובץ הנתונים ממשק הפגמים</div>
+    <button class="up-btn" onclick="document.getElementById('fileInput').click()">בחר קובץ</button>
+    <input type="file" id="fileInput" accept=".xlsx,.xls,.csv">
+  </div>
+  <div class="file-ok" id="fileOk">
+    <span>✅</span>
+    <span class="fn" id="fName"></span>
+    <span class="fc" id="fCount"></span>
+    <button class="re-btn" onclick="document.getElementById('fileInput').click()">החלפת קובץ</button>
+  </div>
+</div>
+
+<!-- ═══════════════════ MAIN APP ═══════════════════ -->
+<div id="app">
+
+  <!-- Tabs -->
+  <nav class="tabs">
+    <button class="tab-btn active" data-tab="exec"       onclick="switchTab('exec')">📋 סיכום מנהלים <span class="ctag">9.3.2</span></button>
+    <button class="tab-btn"        data-tab="dashboard"  onclick="switchTab('dashboard')">📊 לוח מחוונים <span class="ctag">9.1.3</span></button>
+    <button class="tab-btn"        data-tab="whys"       onclick="switchTab('whys')">🔍 ניתוח 5 למה <span class="ctag">10.2.1</span></button>
+    <button class="tab-btn"        data-tab="preventive" onclick="switchTab('preventive')">🛡️ פעולות מניעה <span class="ctag">10.2+6.1</span></button>
+    <button class="tab-btn"        data-tab="table"      onclick="switchTab('table')">📑 רשומות NCR <span class="ctag">8.7</span></button>
+  </nav>
+
+  <!-- ── Executive Summary ── -->
+  <div id="pExec" class="tab-pane active">
+    <div id="execContent"></div>
+  </div>
+
+  <!-- ── Dashboard ── -->
+  <div id="pDashboard" class="tab-pane">
+    <div class="sec-title">לוח מחוונים <span class="sec-cl">Clause 9.1.3 — Analysis and Evaluation</span></div>
+    <div class="kpi-grid" id="kpiCards"></div>
+    <div class="charts-grid">
+      <div class="ch-card">
+        <div class="ch-title">הודעות לפי חודש <span class="ch-cl">9.1</span></div>
+        <div class="ch-box"><canvas id="cMonthly"></canvas></div>
+      </div>
+      <div class="ch-card">
+        <div class="ch-title">סוג הודעה ZP / ZM / ZV <span class="ch-cl">8.7</span></div>
+        <div class="ch-box"><canvas id="cType"></canvas></div>
+      </div>
+      <div class="ch-card">
+        <div class="ch-title">קוד הפגם — Top 10 <span class="ch-cl">8.7.1</span></div>
+        <div class="ch-box tall"><canvas id="cCode"></canvas></div>
+      </div>
+      <div class="ch-card">
+        <div class="ch-title">סיבת פגם (שורש) <span class="ch-cl">10.2.1</span></div>
+        <div class="ch-box tall"><canvas id="cCause"></canvas></div>
+      </div>
+      <div class="ch-card">
+        <div class="ch-title">מחלקה אחראית <span class="ch-cl">8.5</span></div>
+        <div class="ch-box tall"><canvas id="cDept"></canvas></div>
+      </div>
+      <div class="ch-card">
+        <div class="ch-title">שלב גילוי (Escape Point) <span class="ch-cl">8.7.1</span></div>
+        <div class="ch-box tall"><canvas id="cStage"></canvas></div>
+      </div>
+      <div class="ch-card">
+        <div class="ch-title">אחריות ספק <span class="ch-cl">8.4.3</span></div>
+        <div class="ch-box"><canvas id="cFault"></canvas></div>
+      </div>
+      <div class="ch-card">
+        <div class="ch-title">ספקים — Top NCR <span class="ch-cl">8.4</span></div>
+        <div class="ch-box tall"><canvas id="cSupp"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── 5 Whys ── -->
+  <div id="pWhys" class="tab-pane">
+    <div class="sec-title">ניתוח 5 למה — ניתוח סיבת שורש <span class="sec-cl">Clause 10.2.1</span></div>
+    <div class="sec-desc">לפי AS9100 Clause 10.2.1 יש לזהות את אי-ההתאמה, לקבוע גורמי שורש, לבחון אי-התאמות דומות וליישם פעולות מתקנות. כל קבוצה נבנית מקבוצת הודעות עם סיבת פגם זהה (≥2 הודעות).</div>
+    <div class="whys-grid" id="whysContainer"></div>
+  </div>
+
+  <!-- ── Preventive ── -->
+  <div id="pPreventive" class="tab-pane">
+    <div class="sec-title">פעולות מניעה מומלצות <span class="sec-cl">Clause 10.2 + 6.1 (Risk-Based Thinking)</span></div>
+    <div class="sec-desc">המלצות פעולה מתקנת ומונעת על-פי AS9100, מיוחסות לסיבת השורש שזוהתה. עדיפות: <span style="color:var(--red)">■</span> מיידי &nbsp;<span style="color:var(--yellow)">■</span> טווח קצר &nbsp;<span style="color:var(--green)">■</span> טווח ארוך</div>
+    <div class="prev-grid" id="prevContainer"></div>
+  </div>
+
+  <!-- ── NCR Table ── -->
+  <div id="pTable" class="tab-pane">
+    <div class="sec-title">רשומות NCR — Nonconforming Outputs Register <span class="sec-cl">Clause 8.7</span></div>
+    <div class="tbl-ctrl">
+      <input type="text" class="srch" id="srch" placeholder="חיפוש חופשי...">
+      <select class="fsel" id="fType"></select>
+      <select class="fsel" id="fStatus"></select>
+      <select class="fsel" id="fDept"></select>
+      <select class="fsel" id="fSupp"></select>
+      <select class="fsel" id="fCause"></select>
+    </div>
+    <div class="tbl-wrap">
+      <table>
+        <thead id="tblHead">
+          <tr>
+            <th>מספר הודעה</th><th>תאריך</th><th>סוג</th><th>חומר/פריט</th>
+            <th>שלב גילוי</th><th>קוד הפגם</th><th>מחלקה</th>
+            <th>ספק</th><th>סיבת פגם</th><th>סטטוס</th>
+          </tr>
+        </thead>
+        <tbody id="tblBody"></tbody>
+      </table>
+    </div>
+    <div class="tbl-foot" id="tblFoot"></div>
+  </div>
+
+</div><!-- /#app -->
+
+<script>
+/* ═══════════════════════════════════════════════════════
+   CONSTANTS
+═══════════════════════════════════════════════════════ */
+const C = {
+  id:'מספר הודעה', date:'תאריך פתיחה', type:'סוג הודעה', project:'פרויקט',
+  material:'תיאור חומר', serial:'סריאלי', desc:'תיאור הודעה',
+  stage:'שלב גילוי פגם', code:'קוד הפגם', text:'טקסט פגם',
+  dept:'מחלקה', supplier:'תיאור ספק', supResp:'סטטוס תגובת ספק',
+  supFault:'אשמת ספק', cause:'סיבת פגם', status:'סטטוס ההודעה'
+};
+
+/* Stages considered "escape" — defect found later than expected */
+const LATE = new Set([
+  'הרכבה מכנית','בדיקות שלב (STAGE)','ביקורת מסכמת/סופית במפעל',
+  'בדיקות מעבדה במפעל','בדיקות ללא הרס (NDT) במפעל','בדיקת שלימות משלוח',
+  'ביקורת חיווט','אקספרטיזה הנדסית/אימות ליקויים','בדיקת דיטמיקו',
+  'תפקוד מבצעי של המוצר','ביקורת פונקציונלית במפעל','ביקורת הרצת המוצר ע"י ספק'
+]);
+
+/* Root-cause → preventive action map (AS9100 clauses) */
+const ACTIONS = {
+  'שרטוט הנדסי':         {act:'עדכון שרטוטים והגדרת טולרנסים ברורים',       domain:'הנדסה',      cl:'8.3.5',  pri:'short'},
+  'תקשורת עם ספק':       {act:'הגדרת ממשק וחוזה איכות מול ספק',             domain:'רכש',        cl:'8.4.3',  pri:'immediate'},
+  'אמצעי עבודה':         {act:'עדכון הוראות עבודה ותדרוך צוות',              domain:'ייצור',      cl:'8.5.1',  pri:'short'},
+  'יציבות התהליך':       {act:'הוספת נקודת בקרה בתהליך הייצור',              domain:'תהליך',      cl:'8.5.1',  pri:'immediate'},
+  'מודעות':              {act:'תוכנית הדרכה ומודעות לכ"א',                   domain:'הדרכה',      cl:'7.2',    pri:'long'},
+  'יצור של ספק':         {act:'ביקורת ספק ו-FAI נוסף',                       domain:'ספק',        cl:'8.4.2',  pri:'immediate'},
+  'הוראות עבודה':        {act:'עדכון נהלי עבודה ואימות',                     domain:'ייצור',      cl:'8.5.1',  pri:'short'},
+  'תיכון של ספק':        {act:'סקירת תכן ספק ואישור מחודש',                  domain:'הנדסה',      cl:'8.4.3',  pri:'short'},
+  'דגם הנדסי':           {act:'עדכון מודל CAD ואימות',                       domain:'הנדסה',      cl:'8.3.2',  pri:'short'},
+  'תיעוד הנדסי':         {act:'עדכון ותיקוף תיעוד הנדסי',                    domain:'הנדסה',      cl:'8.3.5',  pri:'short'},
+  'עבודה בניגוד להוראות':{act:'תדרוך וחיזוק הוראות עבודה',                  domain:'ייצור',      cl:'8.5.1',  pri:'immediate'},
+  'ישום דרישות לפרויקט': {act:'בדיקת דרישות פרויקט ומעקב מסודר',             domain:'פרויקט',     cl:'8.2.3',  pri:'short'},
+  'משפך טולרנסים':       {act:'ניתוח שרשרת מידות ועדכון דרישות',             domain:'הנדסה',      cl:'8.3.3',  pri:'long'},
+  'בקרת החלטות הועדה':   {act:'חיזוק תהליך ועדת סקר ותיעוד (MRB)',           domain:'איכות',      cl:'8.7.1',  pri:'short'},
+  'מרכיב בפק"ע':         {act:'שיפור ניהול מלאי ובקרת תאריכי פג"ע',          domain:'לוגיסטיקה',  cl:'8.5.3',  pri:'immediate'},
+  'שימוש חריג במוצר':    {act:'הגדרת גבולות שימוש ותהליך אישורים',            domain:'הנדסה',      cl:'8.7.1',  pri:'short'},
+  'עדכון התיכון':        {act:'ניהול שינויים בתיכון ועדכון תיעוד',            domain:'הנדסה',      cl:'8.3.6',  pri:'short'},
+  'לא ידוע':             {act:'ביצוע ניתוח שורש מקיף (8D / Ishikawa)',        domain:'איכות',      cl:'10.2.1', pri:'immediate'}
+};
+
+const COLORS = [
+  '#58a6ff','#3fb950','#d29922','#f85149','#bc8cff',
+  '#e3b341','#79c0ff','#7ee787','#ffa657','#ff7b72',
+  '#cae8ff','#56d364','#ffa657','#ff6e6e','#d2a8ff'
+];
+
+let allData = [], filteredData = [];
+const charts = {};
+
+/* ═══════════════════════════════════════════════════════
+   FILE PARSING
+═══════════════════════════════════════════════════════ */
+function handleFile(file) {
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const wb = XLSX.read(e.target.result, {type:'array', cellDates:true});
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const raw = XLSX.utils.sheet_to_json(ws, {defval:null});
+      /* Normalize keys and values */
+      allData = raw.map(row => {
+        const r = {};
+        for (const k of Object.keys(row)) {
+          const v = row[k];
+          r[k.trim()] = (typeof v === 'string') ? v.trim() : v;
+        }
+        return r;
+      });
+      filteredData = [...allData];
+      document.getElementById('fName').textContent = file.name;
+      document.getElementById('fCount').textContent = allData.length + ' רשומות';
+      document.getElementById('fileOk').style.display = 'flex';
+      renderAll();
+      document.getElementById('app').style.display = 'block';
+      switchTab('exec');
+    } catch(err) {
+      alert('שגיאה בקריאת הקובץ: ' + err.message);
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+/* ── Data accessors ── */
+function gv(row, key)    { return row[C[key]] ?? null; }
+function gs(row, key)    { const v = gv(row, key); return (v && v !== 'null' && v !== 'None') ? String(v).trim() : ''; }
+function gdate(row) {
+  const v = gv(row, 'date');
+  if (!v) return null;
+  if (v instanceof Date) return isNaN(v) ? null : v;
+  const d = new Date(v); return isNaN(d) ? null : d;
+}
+
+/* ── Aggregation ── */
+function countBy(data, key) {
+  const m = {};
+  for (const r of data) { const v = gs(r, key) || 'לא ידוע'; m[v] = (m[v]||0)+1; }
+  return m;
+}
+function topN(obj, n=10) {
+  return Object.entries(obj).sort((a,b)=>b[1]-a[1]).slice(0,n);
+}
+function monthly(data) {
+  const m = {};
+  for (const r of data) {
+    const d = gdate(r); if (!d) continue;
+    const k = d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+    m[k] = (m[k]||0)+1;
+  }
+  return Object.entries(m).sort((a,b)=>a[0].localeCompare(b[0]));
+}
+const HMONTHS = ['ינו','פבר','מרץ','אפר','מאי','יוני','יולי','אוג','ספט','אוק','נוב','דצמ'];
+function fmtMonth(k) { const [y,mo]=k.split('-'); return HMONTHS[+mo-1]+' '+y.slice(2); }
+function fmtDate(d) { return d ? d.getDate()+'/'+(d.getMonth()+1)+'/'+d.getFullYear() : ''; }
+
+/* ── KPI computation ── */
+function kpis(data) {
+  const total = data.length;
+  const open  = data.filter(r => gs(r,'status').includes('פתוח')).length;
+  const supSet = new Set(data.map(r=>gs(r,'supplier')).filter(s=>s&&s!=='ללא ספק'));
+  const deptSet= new Set(data.map(r=>gs(r,'dept')).filter(Boolean));
+  const esc = data.filter(r=>LATE.has(gs(r,'stage'))).length;
+  const zv  = data.filter(r=>gs(r,'type').startsWith('ZV')).length;
+  const codes = countBy(data,'code');
+  const rec = Object.values(codes).filter(c=>c>=3).length;
+  return {
+    total, open, closed:total-open,
+    openRate: total ? Math.round(open/total*100) : 0,
+    supCount: supSet.size, deptCount: deptSet.size,
+    escCount: esc, escRate: total ? Math.round(esc/total*100) : 0,
+    zvCount: zv, zvRate: total ? Math.round(zv/total*100) : 0,
+    rec
+  };
+}
+
+function riskLevel(k) {
+  if (k.openRate>=30 || k.escRate>=40 || k.rec>=3) return 'red';
+  if (k.openRate>=15 || k.escRate>=25 || k.rec>=2) return 'yellow';
+  return 'green';
+}
+
+/* ═══════════════════════════════════════════════════════
+   KPI CARDS
+═══════════════════════════════════════════════════════ */
+function renderKPIs(data) {
+  const k = kpis(data);
+  const rl = riskLevel(k);
+  const rLabel = {red:'גבוה',yellow:'בינוני',green:'נמוך'}[rl];
+  const rIcon  = {red:'🔴',yellow:'🟡',green:'🟢'}[rl];
+  const rColor = {red:'var(--red)',yellow:'var(--yellow)',green:'var(--green)'}[rl];
+
+  document.getElementById('kpiCards').innerHTML = `
+    <div class="kpi-card kc-blue"><div class="kpi-v">${k.total}</div><div class="kpi-l">סה"כ אי-התאמות</div><div class="kpi-s" style="color:var(--muted)">Clause 8.7</div></div>
+    <div class="kpi-card kc-red"><div class="kpi-v" style="color:var(--red)">${k.open}</div><div class="kpi-l">פתוחות</div><div class="kpi-s" style="color:var(--red)">${k.openRate}%</div></div>
+    <div class="kpi-card kc-green"><div class="kpi-v" style="color:var(--green)">${k.closed}</div><div class="kpi-l">סגורות</div><div class="kpi-s" style="color:var(--green)">${100-k.openRate}%</div></div>
+    <div class="kpi-card kc-yellow"><div class="kpi-v" style="color:var(--yellow)">${k.escRate}%</div><div class="kpi-l">Escape Rate</div><div class="kpi-s" style="color:var(--muted)">Clause 8.7.1</div></div>
+    <div class="kpi-card kc-purple"><div class="kpi-v" style="color:var(--purple)">${k.zvRate}%</div><div class="kpi-l">NCR ספק (ZV)</div><div class="kpi-s" style="color:var(--muted)">Clause 8.4</div></div>
+    <div class="kpi-card kc-orange"><div class="kpi-v" style="color:var(--orange)">${k.rec}</div><div class="kpi-l">פגמים חוזרים (≥3)</div><div class="kpi-s" style="color:var(--muted)">Clause 10.2.1</div></div>
+    <div class="kpi-card kc-blue"><div class="kpi-v">${k.supCount}</div><div class="kpi-l">ספקים מעורבים</div><div class="kpi-s" style="color:var(--muted)">Clause 8.4.3</div></div>
+    <div class="kpi-card kc-blue"><div class="kpi-v" style="font-size:1.2rem;color:${rColor}">${rIcon} ${rLabel}</div><div class="kpi-l">רמת סיכון</div><div class="kpi-s" style="color:var(--muted)">Clause 6.1</div></div>
+  `;
+}
+
+/* ═══════════════════════════════════════════════════════
+   CHARTS
+═══════════════════════════════════════════════════════ */
+function dChart(id) { if(charts[id]){charts[id].destroy();delete charts[id];} }
+
+function mkBar(id, labels, vals, horiz=true) {
+  dChart(id);
+  charts[id] = new Chart(document.getElementById(id).getContext('2d'), {
+    type:'bar',
+    data:{labels, datasets:[{data:vals, backgroundColor:COLORS.slice(0,vals.length), borderRadius:4}]},
+    options:{
+      indexAxis: horiz?'y':'x',
+      responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{display:false}},
+      scales:{
+        x:{ticks:{color:'#8b949e',font:{size:10}}, grid:{color:'#30363d'}},
+        y:{ticks:{color:'#e6edf3',font:{size:10}}, grid:{color:'#30363d'}}
+      }
+    }
+  });
+}
+
+function mkDoughnut(id, labels, vals) {
+  dChart(id);
+  charts[id] = new Chart(document.getElementById(id).getContext('2d'), {
+    type:'doughnut',
+    data:{labels, datasets:[{data:vals, backgroundColor:COLORS.slice(0,vals.length), borderWidth:0}]},
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{position:'bottom', labels:{color:'#8b949e',font:{size:10},padding:8}}}
+    }
+  });
+}
+
+function mkLine(id, labels, vals) {
+  dChart(id);
+  charts[id] = new Chart(document.getElementById(id).getContext('2d'), {
+    type:'line',
+    data:{labels, datasets:[{data:vals, borderColor:'#58a6ff', backgroundColor:'#58a6ff22',
+      fill:true, tension:0.35, pointBackgroundColor:'#58a6ff', pointRadius:4}]},
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{display:false}},
+      scales:{
+        x:{ticks:{color:'#8b949e',font:{size:10},maxRotation:40}, grid:{color:'#30363d'}},
+        y:{ticks:{color:'#8b949e'}, grid:{color:'#30363d'}, beginAtZero:true}
+      }
+    }
+  });
+}
+
+function renderCharts(data) {
+  const mo = monthly(data);
+  mkLine('cMonthly', mo.map(([k])=>fmtMonth(k)), mo.map(([,v])=>v));
+
+  const types = countBy(data,'type');
+  mkDoughnut('cType', Object.keys(types).map(t=>t.split(' ')[0]), Object.values(types));
+
+  const codes = topN(countBy(data,'code'),10);
+  mkBar('cCode', codes.map(([k])=>k), codes.map(([,v])=>v));
+
+  const causes = topN(countBy(data,'cause'),12);
+  mkBar('cCause', causes.map(([k])=>k), causes.map(([,v])=>v));
+
+  const depts = topN(countBy(data,'dept'),10);
+  mkBar('cDept', depts.map(([k])=>k), depts.map(([,v])=>v));
+
+  const stages = topN(countBy(data,'stage'),10);
+  mkBar('cStage', stages.map(([k])=>k), stages.map(([,v])=>v));
+
+  const fault = countBy(data,'supFault');
+  mkDoughnut('cFault', Object.keys(fault), Object.values(fault));
+
+  const suppCnt = Object.fromEntries(
+    Object.entries(countBy(data,'supplier')).filter(([k])=>k&&k!=='ללא ספק')
+  );
+  const suppTop = topN(suppCnt,10);
+  mkBar('cSupp', suppTop.map(([k])=>k), suppTop.map(([,v])=>v));
+}
+
+/* ═══════════════════════════════════════════════════════
+   5 WHYS
+═══════════════════════════════════════════════════════ */
+function render5Whys(data) {
+  const groups = {};
+  for (const r of data) {
+    const cause = gs(r,'cause') || 'לא ידוע';
+    if (!groups[cause]) groups[cause] = [];
+    groups[cause].push(r);
+  }
+
+  const sorted = Object.entries(groups)
+    .filter(([,rows])=>rows.length>=2)
+    .sort((a,b)=>b[1].length-a[1].length);
+
+  const el = document.getElementById('whysContainer');
+  if (!sorted.length) {
+    el.innerHTML = '<div style="color:var(--muted);padding:2rem">אין נתונים מספיקים לניתוח 5 למה (נדרשות לפחות 2 הודעות לכל קבוצה)</div>';
+    return;
+  }
+  el.innerHTML = '';
+
+  for (const [cause, rows] of sorted) {
+    const cnt = rows.length;
+    const sev  = cnt>=5 ? 'critical' : cnt>=3 ? 'major' : 'minor';
+    const sLbl = cnt>=5 ? 'קריטי' : cnt>=3 ? 'משמעותי' : 'מינורי';
+
+    const freq = k => {
+      const m={};
+      for(const r of rows){const v=gs(r,k)||'לא ידוע';m[v]=(m[v]||0)+1;}
+      return topN(m);
+    };
+    const topCode  = freq('code')[0];
+    const topStage = freq('stage')[0];
+    const topMats  = freq('material').slice(0,3);
+    const topDept  = freq('dept')[0];
+    const topFault = freq('supFault')[0];
+
+    /* Why 5 — systemic gap */
+    const supPct = rows.filter(r=>gs(r,'supFault')==='באשמת ספק').length / cnt;
+    let why5;
+    if (cause === 'לא ידוע')
+      why5 = 'אין תהליך מסודר לניתוח שורש — פגמים נסגרים ללא זיהוי גורם שורש ברמת המערכת (Clause 10.2.1)';
+    else if (supPct >= 0.6)
+      why5 = 'ספקים אינם עומדים בדרישות האיכות — חסרים מנגנוני פיקוח ובקרה עדכניים על ביצועי הספק (Clause 8.4.1)';
+    else if (cnt >= 3 && topDept)
+      why5 = `מחלקת "${topDept[0]}" חוזרת על אי-התאמות מאותו טיפוס — תהליך ניהול ידע ולמידה ארגונית אינו אפקטיבי (Clause 10.2.3)`;
+    else
+      why5 = 'היעדר תהליך מניעה מקיף — הפגמים מטופלים נקודתית ולא כחלק ממנגנון PDCA שיטתי (Clause 10.3)';
+
+    const isLate = LATE.has(topStage?.[0]);
+    const escNote = isLate ? '⚠️ גילוי מאוחר — Escape' : '✓ גילוי בשלב מוקדם';
+
+    const card = document.createElement('div');
+    card.className = 'wy-card';
+    card.innerHTML = `
+      <div class="wy-hdr" onclick="toggleWhy(this)">
+        <div>
+          <div class="wy-name">${cause}</div>
+          <div class="wy-sub">קוד נפוץ: ${topCode?.[0]||'—'}</div>
+        </div>
+        <div class="wy-meta">
+          <span class="badge b-${sev}">${sLbl}</span>
+          <span class="badge b-count">${cnt} הודעות</span>
+          <span class="arrow-icon">▼</span>
+        </div>
+      </div>
+      <div class="wy-body">
+        ${whyRow(1,'מה האי-התאמה שנצפתה?',`${topCode?.[0]||cause} — ${topCode?.[1]||cnt} מקרים`)}
+        <div class="why-conn"></div>
+        ${whyRow(2,'היכן ומתי התגלה הפגם?',`${topStage?.[0]||'—'} — ${escNote}`)}
+        <div class="why-conn"></div>
+        ${whyRow(3,'אילו פריטים/חומרים מושפעים?',topMats.map(([m,c])=>`${m} (${c})`).join(' · '))}
+        <div class="why-conn"></div>
+        ${whyRow(4,'מהי סיבת השורש הישירה?',`${cause} — ${topDept?.[0]||'—'} (Clause 10.2.1)`)}
+        <div class="why-conn"></div>
+        ${whyRow(5,'מה הפגם המערכתי שאיפשר זאת?',why5)}
+        <div class="wy-footer">
+          AS9100 Clause 10.2.1 &nbsp;·&nbsp;
+          ✓ זיהוי האי-התאמה &nbsp;·&nbsp;
+          ✓ קביעת גורמי שורש &nbsp;·&nbsp;
+          ${cnt>=3?'⚠️ בדיקת אי-התאמות דומות נדרשת':'✓ בדיקת אי-התאמות דומות'} &nbsp;·&nbsp;
+          ⚠️ יש לאמת אפקטיביות הפעולות המתקנות
+        </div>
+      </div>`;
+    el.appendChild(card);
+  }
+}
+
+function whyRow(n, q, a) {
+  return `<div class="why-row"><div class="why-n">${n}</div><div><div class="why-q">${q}</div><div class="why-a">${a}</div></div></div>`;
+}
+
+function toggleWhy(hdr) {
+  const body  = hdr.nextElementSibling;
+  const arrow = hdr.querySelector('.arrow-icon');
+  body.classList.toggle('open');
+  arrow.textContent = body.classList.contains('open') ? '▲' : '▼';
+}
+window.toggleWhy = toggleWhy;
+
+/* ═══════════════════════════════════════════════════════
+   PREVENTIVE ACTIONS
+═══════════════════════════════════════════════════════ */
+function renderPreventive(data) {
+  const cc = Object.entries(countBy(data,'cause')).sort((a,b)=>b[1]-a[1]);
+  const pLabels = {immediate:'מיידי',short:'טווח קצר',long:'טווח ארוך'};
+  const pCls    = {immediate:'pr-imm',short:'pr-short',long:'pr-long'};
+  const bCls    = {immediate:'pri-imm',short:'pri-short',long:'pri-long'};
+  const el = document.getElementById('prevContainer');
+  el.innerHTML = '';
+  for (const [cause, cnt] of cc) {
+    const a = ACTIONS[cause] || {act:`ניתוח וטיפול בגורם: ${cause}`, domain:'איכות', cl:'10.2', pri:'short'};
+    el.innerHTML += `
+      <div class="prev-card ${pCls[a.pri]}">
+        <div class="prev-top">
+          <span class="badge ${bCls[a.pri]}">${pLabels[a.pri]}</span>
+          <span class="tag tag-blue">Clause ${a.cl}</span>
+        </div>
+        <div class="prev-act">${a.act}</div>
+        <div class="prev-cause">סיבת שורש: <span>${cause}</span></div>
+        <div class="tags">
+          <span class="tag">${a.domain}</span>
+          <span class="tag">${cnt} הודעות מושפעות</span>
+        </div>
+      </div>`;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════
+   EXECUTIVE SUMMARY
+═══════════════════════════════════════════════════════ */
+function renderExec(data) {
+  const k   = kpis(data);
+  const rl  = riskLevel(k);
+  const rLbl= {red:'גבוה',yellow:'בינוני',green:'נמוך'}[rl];
+  const rIc = {red:'🔴',yellow:'🟡',green:'🟢'}[rl];
+  const rCl = {red:'rr',yellow:'ry',green:'rg'}[rl];
+
+  const dates = data.map(r=>gdate(r)).filter(Boolean).sort((a,b)=>a-b);
+  const dateRange = dates.length>=2 ? `${fmtDate(dates[0])} – ${fmtDate(dates[dates.length-1])}` : '—';
+
+  const proj = gs(data[0],'project') || '—';
+
+  const cTop   = topN(countBy(data,'code'),1)[0]  || ['—',0];
+  const dTop   = topN(countBy(data,'dept'),1)[0]  || ['—',0];
+  const suppAll = Object.entries(countBy(data,'supplier'))
+                        .filter(([k])=>k&&k!=='ללא ספק').sort((a,b)=>b[1]-a[1]);
+  const sTop   = suppAll[0] || ['—',0];
+  const causeTop3 = Object.entries(countBy(data,'cause')).sort((a,b)=>b[1]-a[1]).slice(0,3);
+
+  const recHtml = k.rec>0 ? `
+    <div class="warn-box">
+      <strong>⚠️ אזהרת חזרתיות — Clause 10.2.1</strong><br>
+      <span style="font-size:.87rem">זוהו <strong>${k.rec}</strong> קודי פגם המופיעים ב-3 הודעות ומעלה.
+      לפי AS9100 Clause 10.2.1 יש לאמת אפקטיביות הפעולות המתקנות שבוצעו ולוודא שאינן חוזרות.</span>
+    </div>` : '';
+
+  document.getElementById('execContent').innerHTML = `
+    <div class="exec-wrap">
+      <div class="exec-hdr">
+        <div>
+          <h2>סיכום מנהלים — ניתוח אי-התאמות</h2>
+          <div class="sub">AS9100 Rev D &nbsp;·&nbsp; Clause 9.3.2 Management Review Input</div>
+          <div class="sub" style="margin-top:.3rem">תקופה: ${dateRange} &nbsp;·&nbsp; פרויקט: ${proj}</div>
+        </div>
+        <div class="exec-right">
+          <div style="font-size:.75rem;color:var(--muted)">רמת סיכון כוללת</div>
+          <div class="risk-pill ${rCl}">${rIc} ${rLbl}</div>
+          <button class="print-btn" onclick="window.print()">🖨️ הדפסה</button>
+        </div>
+      </div>
+
+      ${recHtml}
+
+      <div class="exec-grid">
+
+        <div class="exec-card">
+          <h3>📊 ביצועי מערכת האיכות <span class="sec-cl">9.1</span></h3>
+          <div class="kpi-row">
+            <div class="kpi-mini"><div class="v">${k.total}</div><div class="l">סה"כ NCR</div></div>
+            <div class="kpi-mini"><div class="v" style="color:var(--red)">${k.open}</div><div class="l">פתוחות (${k.openRate}%)</div></div>
+            <div class="kpi-mini"><div class="v" style="color:var(--green)">${k.closed}</div><div class="l">סגורות</div></div>
+          </div>
+          <div style="margin-top:.9rem">
+            <div class="fi"><span class="fi-lbl">Escape Rate</span><span class="fi-val" style="color:${k.escRate>=40?'var(--red)':k.escRate>=25?'var(--yellow)':'var(--green)'}">${k.escRate}%</span></div>
+            <div class="fi"><span class="fi-lbl">שיעור NCR ספק (ZV)</span><span class="fi-val">${k.zvRate}%</span></div>
+            <div class="fi"><span class="fi-lbl">קודי פגם חוזרים (≥3)</span><span class="fi-val" style="color:${k.rec>0?'var(--red)':'var(--green)'}">${k.rec}</span></div>
+            <div class="fi"><span class="fi-lbl">ספקים מעורבים</span><span class="fi-val">${k.supCount}</span></div>
+          </div>
+        </div>
+
+        <div class="exec-card">
+          <h3>🔍 ממצאים בולטים <span class="sec-cl">8.7</span></h3>
+          <div class="fi">
+            <span class="fi-lbl">קוד פגם נפוץ ביותר</span>
+            <div><div class="fi-val">${cTop[0]}</div><div class="fi-cnt">${cTop[1]} הודעות</div></div>
+          </div>
+          <div class="fi">
+            <span class="fi-lbl">מחלקה עם הכי הרבה NCR</span>
+            <div><div class="fi-val" style="font-size:.8rem">${dTop[0]}</div><div class="fi-cnt">${dTop[1]} הודעות</div></div>
+          </div>
+          <div class="fi">
+            <span class="fi-lbl">ספק עם הכי הרבה NCR</span>
+            <div><div class="fi-val" style="font-size:.8rem">${sTop[0]}</div><div class="fi-cnt">${sTop[1]} הודעות</div></div>
+          </div>
+          <div class="fi">
+            <span class="fi-lbl">הודעות עם Escape (גילוי מאוחר)</span>
+            <span class="fi-val" style="color:${k.escRate>=30?'var(--red)':'var(--yellow)'}">${k.escCount}</span>
+          </div>
+        </div>
+
+        <div class="exec-card span2">
+          <h3>✅ המלצות מפתח <span class="sec-cl">10.2 + 6.1</span></h3>
+          ${causeTop3.map(([cause,cnt],i) => {
+            const a = ACTIONS[cause]||{act:`טיפול בגורם: ${cause}`, cl:'10.2', domain:'איכות', pri:'short'};
+            return `<div class="rec">
+              <div class="rec-n">${i+1}</div>
+              <div>
+                <div class="rec-txt">${a.act}</div>
+                <div style="display:flex;gap:.5rem;margin-top:3px;flex-wrap:wrap">
+                  <span class="rec-cl">Clause ${a.cl}</span>
+                  <span style="font-size:.73rem;color:var(--muted)">${a.domain} · ${cnt} הודעות מושפעות</span>
+                </div>
+              </div>
+            </div>`;
+          }).join('')}
+        </div>
+
+      </div>
+    </div>`;
+}
+
+/* ═══════════════════════════════════════════════════════
+   NCR TABLE
+═══════════════════════════════════════════════════════ */
+function renderTable(data) {
+  const tb = document.getElementById('tblBody');
+  if (!data.length) {
+    tb.innerHTML = `<tr><td colspan="10" class="no-data">לא נמצאו רשומות</td></tr>`;
+    document.getElementById('tblFoot').textContent = '';
+    return;
+  }
+  tb.innerHTML = data.map(r => {
+    const status = gs(r,'status');
+    const type   = gs(r,'type');
+    const tc = type.split(' ')[0];
+    const d  = gdate(r);
+    const esc = LATE.has(gs(r,'stage')) ? '<span class="esc-flag" title="Escape — Clause 8.7.1">⚠️</span> ' : '';
+    const stBadge = status.includes('פתוח') ? `<span class="s-open">פתוחה</span>` : `<span class="s-closed">סגורה</span>`;
+    const tyBadge = tc==='ZP' ? `<span class="t-zp">ZP</span>` : tc==='ZM' ? `<span class="t-zm">ZM</span>` : tc==='ZV' ? `<span class="t-zv">ZV</span>` : `<span class="tag">${tc}</span>`;
+    const trunc = (s,n=30) => s.length>n ? s.slice(0,n)+'…' : s;
+    return `<tr>
+      <td style="font-family:monospace;font-size:.78rem">${gs(r,'id')}</td>
+      <td>${fmtDate(d)}</td>
+      <td>${tyBadge}</td>
+      <td title="${gs(r,'material')}">${trunc(gs(r,'material'),28)}</td>
+      <td title="${gs(r,'stage')}">${esc}${trunc(gs(r,'stage'),30)}</td>
+      <td title="${gs(r,'code')}" style="font-size:.8rem">${trunc(gs(r,'code'),28)}</td>
+      <td title="${gs(r,'dept')}" style="font-size:.78rem">${trunc(gs(r,'dept'),26)}</td>
+      <td title="${gs(r,'supplier')}" style="font-size:.78rem">${trunc(gs(r,'supplier'),24)}</td>
+      <td title="${gs(r,'cause')}" style="font-size:.78rem">${trunc(gs(r,'cause'),24)}</td>
+      <td>${stBadge}</td>
+    </tr>`;
+  }).join('');
+  document.getElementById('tblFoot').textContent = `מוצגות ${data.length} מתוך ${allData.length} רשומות`;
+}
+
+function populateFilters() {
+  const defs = [
+    {id:'fType',   key:'type',     lbl:'כל הסוגים'},
+    {id:'fStatus', key:'status',   lbl:'כל הסטטוסים'},
+    {id:'fDept',   key:'dept',     lbl:'כל המחלקות'},
+    {id:'fSupp',   key:'supplier', lbl:'כל הספקים'},
+    {id:'fCause',  key:'cause',    lbl:'כל הסיבות'},
+  ];
+  for (const {id,key,lbl} of defs) {
+    const sel = document.getElementById(id);
+    const vals = [...new Set(allData.map(r=>gs(r,key)).filter(Boolean))].sort();
+    sel.innerHTML = `<option value="">${lbl}</option>` + vals.map(v=>`<option value="${v}">${v}</option>`).join('');
+  }
+}
+
+function applyFilters() {
+  const q   = (document.getElementById('srch').value||'').toLowerCase();
+  const typ = document.getElementById('fType').value;
+  const sts = document.getElementById('fStatus').value;
+  const dpt = document.getElementById('fDept').value;
+  const sup = document.getElementById('fSupp').value;
+  const cau = document.getElementById('fCause').value;
+
+  filteredData = allData.filter(r => {
+    if (typ && gs(r,'type')!==typ)     return false;
+    if (sts && gs(r,'status')!==sts)   return false;
+    if (dpt && gs(r,'dept')!==dpt)     return false;
+    if (sup && gs(r,'supplier')!==sup) return false;
+    if (cau && gs(r,'cause')!==cau)    return false;
+    if (q) {
+      const txt = Object.values(r).join(' ').toLowerCase();
+      if (!txt.includes(q)) return false;
+    }
+    return true;
+  });
+  renderTable(filteredData);
+}
+
+/* ═══════════════════════════════════════════════════════
+   TABS
+═══════════════════════════════════════════════════════ */
+function switchTab(id) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab===id));
+  document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.id==='p'+id.charAt(0).toUpperCase()+id.slice(1)));
+}
+window.switchTab = switchTab;
+
+/* ═══════════════════════════════════════════════════════
+   MAIN RENDER
+═══════════════════════════════════════════════════════ */
+function renderAll() {
+  renderKPIs(allData);
+  renderCharts(allData);
+  render5Whys(allData);
+  renderPreventive(allData);
+  renderExec(allData);
+  populateFilters();
+  renderTable(allData);
+}
+
+/* ═══════════════════════════════════════════════════════
+   EVENT LISTENERS
+═══════════════════════════════════════════════════════ */
+document.addEventListener('DOMContentLoaded', () => {
+  const zone = document.getElementById('upZone');
+  const fi   = document.getElementById('fileInput');
+
+  zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('over'); });
+  zone.addEventListener('dragleave', () => zone.classList.remove('over'));
+  zone.addEventListener('drop', e => {
+    e.preventDefault(); zone.classList.remove('over');
+    if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+  });
+  fi.addEventListener('change', e => { if(e.target.files[0]) handleFile(e.target.files[0]); });
+
+  document.getElementById('srch').addEventListener('input', applyFilters);
+  ['fType','fStatus','fDept','fSupp','fCause'].forEach(id =>
+    document.getElementById(id).addEventListener('change', applyFilters)
+  );
+});
+</script>
+</body>
+</html>
